@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<idea-plugin>
+    <id>com.ignat.aicodeexplainer</id>
+    <name>AI Code Explainer</name>
+    <vendor>Ignat</vendor>
+
+    <description><![CDATA[
+    <p>Объяснение кода с помощью ИИ через любой OpenAI-совместимый API.</p>
+    <p>Выделите код в редакторе и нажмите правой кнопкой мыши →
+    <b>AI Code Explainer → Объяснить код</b> (или <b>Ctrl+Alt+E</b>).
+    Ответ появится в панели справа, можно задавать уточняющие вопросы.</p>
+    <p>API-ключ, адрес API и модель настраиваются в
+    <b>Settings → Tools → AI Code Explainer</b>.</p>
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <idea-version since-build="252" until-build="252.*"/>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationService serviceImplementation="com.ignat.codeexplainer.ExplainerSettings"/>
+
+        <applicationConfigurable
+                id="aicodeexplainer.settings"
+                displayName="AI Code Explainer"
+                parentId="tools"
+                instance="com.ignat.codeexplainer.ExplainerSettingsConfigurable"/>
+
+        <toolWindow id="AICodeExplainer"
+                    anchor="right"
+                    secondary="false"
+                    factoryClass="com.ignat.codeexplainer.ExplainerToolWindowFactory"
+                    icon="AllIcons.Actions.Help"/>
+    </extensions>
+
+    <actions>
+        <group id="AICodeExplainer.Group" text="AI Code Explainer" popup="true" icon="AllIcons.Actions.Help">
+            <action id="AICodeExplainer.Explain"
+                    class="com.ignat.codeexplainer.ExplainCodeAction"
+                    text="Объяснить код"
+                    description="Отправить выделенный код в ИИ и получить объяснение">
+                <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt E"/>
+            </action>
+            <action id="AICodeExplainer.Ask"
+                    class="com.ignat.codeexplainer.AskCodeAction"
+                    text="Спросить об этом коде..."
+                    description="Задать свой вопрос по выделенному коду">
+                <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt shift E"/>
+            </action>
+            <action id="AICodeExplainer.ShowPanel"
+                    class="com.ignat.codeexplainer.ShowPanelAction"
+                    text="Открыть панель AI Code Explainer"
+                    description="Открыть панель с объяснениями и чатом"/>
+
+            <add-to-group group-id="EditorPopupMenu" anchor="first"/>
+            <add-to-group group-id="ConsoleEditorPopupMenu" anchor="last"/>
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+            <add-to-group group-id="MainToolbarRight" anchor="last"/>
+        </group>
+    </actions>
+</idea-plugin>
