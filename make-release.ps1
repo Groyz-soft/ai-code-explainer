@@ -2,7 +2,7 @@
 $ErrorActionPreference = "Stop"
 
 $root = $PSScriptRoot
-$version = "1.1.1"
+$version = "1.1.2"
 $gradle = Join-Path $env:LOCALAPPDATA "gradle-dist\gradle-9.1.0\bin\gradle.bat"
 $jbr = "C:\Program Files\JetBrains\PyCharm Community Edition 2025.2.6.1\jbr"
 

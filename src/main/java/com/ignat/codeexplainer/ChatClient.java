@@ -119,7 +119,7 @@ public final class ChatClient {
                             .header("Authorization", "Bearer " + settings.apiKey.trim())
                             .header("Content-Type", "application/json; charset=utf-8")
                             .header("Accept", "text/event-stream")
-                            .header("User-Agent", "AICodeExplainer/1.1.1 (JetBrains plugin)")
+                            .header("User-Agent", "AICodeExplainer/1.1.2 (JetBrains plugin)")
                             .POST(HttpRequest.BodyPublishers.ofString(
                                     buildRequestBody(model, messages, settings.temperature10),
                                     StandardCharsets.UTF_8))
@@ -350,7 +350,7 @@ public final class ChatClient {
                 .header("Authorization", "Bearer " + settings.apiKey.trim())
                 .header("Content-Type", "application/json; charset=utf-8")
                 .header("Accept", "application/json")
-                .header("User-Agent", "AICodeExplainer/1.1.1 (JetBrains plugin)")
+                .header("User-Agent", "AICodeExplainer/1.1.2 (JetBrains plugin)")
                 .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                 .build();
         return CHECK_HTTP.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));

@@ -19,6 +19,11 @@
 - В настройках: API-ключ, Base URL, модель, системный промпт, лимит кода,
   температура.
 
+## Что нового в 1.1.2
+
+- Совместимость с PyCharm 2026.3 (build 263): плагин снова устанавливается и
+  загружается в новых версиях IDE. Поддерживаются 2025.2–2026.3.
+
 ## Что нового в 1.1.1
 
 - Исправлена проверка подключения: раньше кнопка могла навсегда зависнуть на «Проверяю…»,
@@ -33,7 +38,7 @@
 ### Вариант 1 — через IDE (рекомендуется)
 
 1. `Settings` → `Plugins` → шестерёнка → **Install Plugin from Disk…**
-2. Выберите `AICodeExplainer-1.1.1.zip`.
+2. Выберите `AICodeExplainer-1.1.2.zip`.
 3. Перезапустите IDE.
 
 ### Вариант 2 — скриптом
@@ -95,8 +100,8 @@ Gradle **9.x** (плагин IntelliJ Platform 2.20 не работает с Gra
 
 Готовые файлы:
 
-- `build\distributions\AICodeExplainer-1.1.1.zip` — для «Install Plugin from Disk»
-- `build\distributions\AICodeExplainer-1.1.1-release.zip` — архив для публикации
+- `build\distributions\AICodeExplainer-1.1.2.zip` — для «Install Plugin from Disk»
+- `build\distributions\AICodeExplainer-1.1.2-release.zip` — архив для публикации
   (плагин + `install.bat` + `README.md`)
 
 ## Запуск из исходников (для отладки)

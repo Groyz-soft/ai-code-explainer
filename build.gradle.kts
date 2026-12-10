@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.ignat"
-version = "1.1.1"
+version = "1.1.2"
 
 repositories {
     mavenCentral()
@@ -44,7 +44,7 @@ intellijPlatform {
     pluginConfiguration {
         id = "com.ignat.aicodeexplainer"
         name = "AI Code Explainer"
-        version = "1.1.1"
+        version = "1.1.2"
 
         description = """
             <p>Объяснение кода с помощью ИИ через любой OpenAI-совместимый API.</p>
@@ -62,7 +62,7 @@ intellijPlatform {
 
         ideaVersion {
             sinceBuild = "252"
-            untilBuild = "252.*"
+            untilBuild = "263.*"
         }
     }
 }
