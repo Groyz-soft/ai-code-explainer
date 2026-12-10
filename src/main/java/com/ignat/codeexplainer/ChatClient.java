@@ -60,7 +60,7 @@ public final class ChatClient {
 
     /** Отдельный клиент для проверки подключения: короткие таймауты, чтобы UI не «зависал». */
     private static final HttpClient CHECK_HTTP = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(5))
+            .connectTimeout(Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
 
@@ -119,7 +119,7 @@ public final class ChatClient {
                             .header("Authorization", "Bearer " + settings.apiKey.trim())
                             .header("Content-Type", "application/json; charset=utf-8")
                             .header("Accept", "text/event-stream")
-                            .header("User-Agent", "AICodeExplainer/1.1.0 (JetBrains plugin)")
+                            .header("User-Agent", "AICodeExplainer/1.1.1 (JetBrains plugin)")
                             .POST(HttpRequest.BodyPublishers.ofString(
                                     buildRequestBody(model, messages, settings.temperature10),
                                     StandardCharsets.UTF_8))
@@ -254,7 +254,15 @@ public final class ChatClient {
         }
     }
 
-    /** Проверка ключа/подключения: GET /models. Возвращает текст для пользователя. */
+    /** Сколько секунд ждём ответ модели при проверке (бесплатные модели бывают медленными). */
+    public static final int CHECK_TIMEOUT_SECONDS = 30;
+
+    /**
+     * Проверка работоспособности: отправляем модели крошечный настоящий запрос
+     * (тот же {@code /chat/completions}, что и в работе) и смотрим, ответила ли она.
+     * Так проверяются сразу ключ, Base URL и имя модели. Возвращает текст для пользователя;
+     * успешный результат начинается с «OK».
+     */
     public static @NotNull String checkConnection(@NotNull ExplainerSettings.State settings) {
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "AICodeExplainer-Check");
@@ -264,10 +272,11 @@ public final class ChatClient {
         try {
             java.util.concurrent.Future<String> future = pool.submit(() -> checkConnectionOnce(settings));
             try {
-                return future.get(15, java.util.concurrent.TimeUnit.SECONDS);
+                return future.get(CHECK_TIMEOUT_SECONDS + 5L, java.util.concurrent.TimeUnit.SECONDS);
             } catch (java.util.concurrent.TimeoutException e) {
                 future.cancel(true);
-                return "Сервер не ответил за 15 секунд. Проверьте Base URL и подключение к интернету.";
+                return "Сервер не ответил за " + CHECK_TIMEOUT_SECONDS
+                        + " секунд. Проверьте Base URL, интернет и не перегружена ли модель.";
             } catch (java.util.concurrent.ExecutionException e) {
                 return "Не удалось подключиться: " + shortReason(e.getCause() == null ? e : e.getCause());
             } catch (InterruptedException e) {
@@ -280,35 +289,71 @@ public final class ChatClient {
     }
 
     private static String checkConnectionOnce(ExplainerSettings.State settings) {
+        if (settings.apiKey == null || settings.apiKey.isBlank()) {
+            return "Сначала введите API-ключ.";
+        }
+        String model = buildModelChain(settings).get(0);
         try {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(modelsUrl(settings.baseUrl)))
-                    .timeout(Duration.ofSeconds(10))
-                    .header("Authorization", "Bearer " + settings.apiKey.trim())
-                    .header("Accept", "application/json")
-                    .header("User-Agent", "AICodeExplainer/1.1.0 (JetBrains plugin)")
-                    .GET()
-                    .build();
-            HttpResponse<String> response = CHECK_HTTP.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            if (response.statusCode() == 200) {
-                String body = response.body();
-                int count = countModels(body);
-                StringBuilder sb = new StringBuilder("OK — ключ работает. Доступно моделей: ");
-                sb.append(count > 0 ? count : "?");
-                if (settings.model != null && !settings.model.isBlank()) {
-                    if (containsModel(body, settings.model)) {
-                        sb.append(". Модель доступна: ").append(settings.model);
-                    } else {
-                        sb.append(". Выбранной модели нет в списке — проверьте имя.");
-                    }
+            long started = System.currentTimeMillis();
+            HttpResponse<String> response = sendCheck(settings, model, "max_tokens");
+            // Некоторые модели (например, o-серии) не принимают max_tokens — пробуем новое имя параметра.
+            if (response.statusCode() == 400 && response.body() != null
+                    && response.body().contains("max_tokens")) {
+                response = sendCheck(settings, model, "max_completion_tokens");
+            }
+            long ms = System.currentTimeMillis() - started;
+            int code = response.statusCode();
+            String body = response.body() == null ? "" : response.body();
+
+            if (code == 200) {
+                String error = sliceObject(body, "error");
+                if (error != null && !body.contains("\"choices\"")) {
+                    String msg = extractString(error, "message");
+                    return "Сервер ответил ошибкой: " + (msg == null ? "неизвестная ошибка API" : msg);
+                }
+                if (!body.contains("\"choices\"")) {
+                    return "Сервер ответил, но это не похоже на OpenAI-совместимый API. "
+                            + "Проверьте Base URL (обычно он заканчивается на /v1).";
+                }
+                String message = sliceObject(body, "message");
+                String content = message == null ? null : extractString(message, "content");
+                StringBuilder sb = new StringBuilder("OK — модель «").append(model).append("» отвечает (")
+                        .append(String.format(java.util.Locale.ROOT, "%.1f", ms / 1000.0)).append(" с)");
+                if (content != null && !content.isBlank()) {
+                    String c = content.strip().replaceAll("\\s+", " ");
+                    sb.append(". Ответ: ").append(c.length() > 40 ? c.substring(0, 40) + "…" : c);
                 }
                 return sb.toString();
             }
-            return describeHttpError(response.statusCode(), response.body());
+            return describeHttpError(code, body);
         } catch (java.net.http.HttpTimeoutException e) {
-            return "Сервер не ответил за 10 секунд. Проверьте Base URL и подключение к интернету.";
+            return "Сервер не ответил за " + CHECK_TIMEOUT_SECONDS
+                    + " секунд. Проверьте Base URL, интернет и не перегружена ли модель.";
+        } catch (IllegalArgumentException e) {
+            return "Некорректный Base URL. Пример: https://api.openai.com/v1";
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return "Проверка отменена.";
         } catch (Exception e) {
             return "Не удалось подключиться: " + shortReason(e);
         }
+    }
+
+    private static HttpResponse<String> sendCheck(ExplainerSettings.State settings, String model, String limitParam)
+            throws java.io.IOException, InterruptedException {
+        String body = "{\"model\":" + quote(model)
+                + ",\"stream\":false"
+                + ",\"" + limitParam + "\":16"
+                + ",\"messages\":[{\"role\":\"user\",\"content\":\"Ответь одним словом: ok\"}]}";
+        HttpRequest request = HttpRequest.newBuilder(URI.create(chatCompletionsUrl(settings.baseUrl)))
+                .timeout(Duration.ofSeconds(CHECK_TIMEOUT_SECONDS))
+                .header("Authorization", "Bearer " + settings.apiKey.trim())
+                .header("Content-Type", "application/json; charset=utf-8")
+                .header("Accept", "application/json")
+                .header("User-Agent", "AICodeExplainer/1.1.1 (JetBrains plugin)")
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .build();
+        return CHECK_HTTP.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }
 
     // ---------------------------------------------------------------- HTTP helpers
@@ -327,14 +372,6 @@ public final class ChatClient {
             return b;
         }
         return b + "/chat/completions";
-    }
-
-    private static String modelsUrl(String baseUrl) {
-        String b = base(baseUrl);
-        if (b.endsWith("/models")) {
-            return b;
-        }
-        return b + "/models";
     }
 
     private static String buildRequestBody(String model, List<Message> messages, int temperature10) {
@@ -425,7 +462,9 @@ public final class ChatClient {
             case 401 -> hint = "Ключ не принят (401). Проверьте API-ключ в настройках "
                     + "и ограничения ключа (например, IP-whitelist) в личном кабинете провайдера.";
             case 403 -> hint = "Доступ запрещён (403). Возможно, закончилась квота или ключ ограничен.";
-            case 404 -> hint = "Адрес API не найден (404). Проверьте Base URL: он должен заканчиваться на /v1.";
+            case 404 -> hint = "Не найдено (404). Проверьте Base URL (обычно он заканчивается на /v1) "
+                    + "и имя модели — возможно, такой модели нет у вашего ключа.";
+            case 400 -> hint = "Запрос отклонён (400). Чаще всего это неверное имя модели.";
             case 429 -> hint = "Слишком много запросов (429). Подождите немного и повторите.";
             case 500, 502, 503, 504 -> hint = "Сервер модели временно недоступен (HTTP " + code + "). "
                     + "Бесплатная модель иногда перегружена — повторите через минуту "
@@ -445,27 +484,6 @@ public final class ChatClient {
         } catch (Exception ignored) {
         }
         return sb.toString();
-    }
-
-    private static int countModels(String json) {
-        int count = 0;
-        int idx = 0;
-        while ((idx = json.indexOf("\"id\"", idx)) >= 0) {
-            count++;
-            idx += 4;
-        }
-        return count;
-    }
-
-    private static boolean containsModel(String json, String model) {
-        if (json == null || model == null || model.isBlank()) {
-            return false;
-        }
-        return json.contains("\"" + quoteInner(model.trim()) + "\"");
-    }
-
-    private static String quoteInner(String s) {
-        return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private static String shortReason(Throwable e) {

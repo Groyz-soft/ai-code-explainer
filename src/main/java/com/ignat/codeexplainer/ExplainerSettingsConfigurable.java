@@ -1,6 +1,7 @@
 package com.ignat.codeexplainer;
 
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.options.Configurable;
 import com.intellij.openapi.options.ConfigurationException;
 import com.intellij.ui.JBColor;
@@ -108,12 +109,17 @@ public final class ExplainerSettingsConfigurable implements Configurable {
         testButton.addActionListener(e -> testConnection());
 
         testResult = new JLabel(" ");
-        testResult.setFont(testResult.getFont().deriveFont(Font.PLAIN, 11f));
+        testResult.setFont(testResult.getFont().deriveFont(Font.PLAIN, 12f));
         testResultDefaultColor = testResult.getForeground();
 
-        JPanel testPanel = new JPanel(new BorderLayout(8, 0));
-        testPanel.add(testButton, BorderLayout.WEST);
-        testPanel.add(testResult, BorderLayout.CENTER);
+        JButton resetPromptButton = new JButton("Сбросить промпт");
+        resetPromptButton.setToolTipText("Вернуть рекомендуемый промпт (короткие объяснения для новичков)");
+        resetPromptButton.addActionListener(e -> systemPromptArea.setText(ExplainerSettings.DEFAULT_SYSTEM_PROMPT));
+
+        JPanel testPanel = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+        testPanel.add(testButton);
+        testPanel.add(javax.swing.Box.createHorizontalStrut(8));
+        testPanel.add(resetPromptButton);
 
         JLabel hint = new JLabel("<html><small>Ключ хранится в конфигурации IDE. "
                 + "Подойдёт любой OpenAI-совместимый API: укажите его Base URL и модель.</small></html>");
@@ -127,6 +133,7 @@ public final class ExplainerSettingsConfigurable implements Configurable {
                 .addLabeledComponent(new JLabel("Температура (0–10):"), temperatureSpinner)
                 .addLabeledComponent(new JLabel("Системный промпт:"), promptScroll)
                 .addComponent(testPanel)
+                .addComponent(testResult)
                 .addComponent(hint)
                 .addComponentFillVertically(new JPanel(), 0)
                 .getPanel();
@@ -187,40 +194,73 @@ public final class ExplainerSettingsConfigurable implements Configurable {
     }
 
     private void testConnection() {
+        if (testResult == null || testButton == null || panel == null) {
+            return;
+        }
         ExplainerSettings.State temp = new ExplainerSettings.State();
         temp.apiKey = value(apiKeyField).trim();
         temp.baseUrl = value(baseUrlField).trim();
         temp.model = model();
+        temp.fallbackModels = ""; // проверяем именно основную модель
 
-        if (testResult == null || testButton == null) {
-            return;
-        }
         testResult.setForeground(testResultDefaultColor);
         if (temp.apiKey.isEmpty()) {
-            testResult.setText("Сначала введите API-ключ.");
+            showTestResult("Сначала введите API-ключ.", false);
+            return;
+        }
+        if (temp.baseUrl.isEmpty() || !temp.baseUrl.startsWith("http")) {
+            showTestResult("Base URL должен начинаться с http:// или https://", false);
             return;
         }
 
         testButton.setEnabled(false);
         testButton.setText("Проверяю…");
-        testResult.setForeground(testResultDefaultColor);
-        testResult.setText("Запрос к API, максимум 15 секунд…");
+        showTestResult("Отправляю модели тестовый запрос, максимум "
+                + ChatClient.CHECK_TIMEOUT_SECONDS + " секунд…", null);
+
+        // Окно настроек модальное: без явного ModalityState invokeLater не выполнится,
+        // пока окно открыто, и кнопка навсегда застрянет на «Проверяю…».
+        ModalityState modality = ModalityState.stateForComponent(panel);
 
         ApplicationManager.getApplication().executeOnPooledThread(() -> {
-            String result = ChatClient.checkConnection(temp);
+            String result;
+            try {
+                result = ChatClient.checkConnection(temp);
+            } catch (Throwable t) {
+                result = "Ошибка проверки: " + t.getClass().getSimpleName()
+                        + (t.getMessage() == null ? "" : ": " + t.getMessage());
+            }
+            String finalResult = result;
             ApplicationManager.getApplication().invokeLater(() -> {
                 if (testButton == null || testResult == null) {
                     return;
                 }
                 testButton.setEnabled(true);
                 testButton.setText("Проверить подключение");
-                boolean ok = result.startsWith("OK");
-                testResult.setForeground(ok
-                        ? new JBColor(new Color(0x1B7F3B), new Color(0x6FCF8B))
-                        : new JBColor(new Color(0xC62828), new Color(0xFF8078)));
-                testResult.setText(result.length() > 160 ? result.substring(0, 160) + "…" : result);
-            });
+                showTestResult(finalResult, finalResult.startsWith("OK"));
+            }, modality);
         });
+    }
+
+    /** ok: true — зелёный, false — красный, null — нейтральный. Текст переносится по словам. */
+    private void showTestResult(String text, Boolean ok) {
+        if (testResult == null) {
+            return;
+        }
+        if (ok == null) {
+            testResult.setForeground(testResultDefaultColor);
+        } else {
+            testResult.setForeground(ok
+                    ? new JBColor(new Color(0x1B7F3B), new Color(0x6FCF8B))
+                    : new JBColor(new Color(0xC62828), new Color(0xFF8078)));
+        }
+        String shown = text.length() > 400 ? text.substring(0, 400) + "…" : text;
+        testResult.setText("<html><div style='width:460px'>" + escapeHtml(shown) + "</div></html>");
+        testResult.setToolTipText(text);
+    }
+
+    private static String escapeHtml(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     private String model() {

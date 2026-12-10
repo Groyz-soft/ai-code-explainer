@@ -45,13 +45,17 @@ public final class ExplainPanel extends JPanel {
     }
 
     private static final String DEFAULT_EXPLAIN_PROMPT =
-            "Объясни этот код.\n"
-                    + "1) Что он делает в целом.\n"
-                    + "2) По шагам: что происходит при выполнении.\n"
-                    + "3) Назначение ключевых функций, классов и переменных.\n"
-                    + "4) Важные детали, подводные камни, потенциальные ошибки.\n"
-                    + "5) Что можно улучшить (кратко, по делу).\n"
-                    + "Пиши структурированно, с заголовками и списками, по-русски.";
+            "Объясни это новичку.\n"
+                    + "Сначала в 1–2 предложениях скажи, что делает код.\n"
+                    + "Потом коротко разбери, как он работает (по шагам или по блокам).\n"
+                    + "Если в коде есть ошибка — покажи, где она, почему возникает и как исправить. "
+                    + "Если ошибок нет — ничего про них не пиши.\n"
+                    + "Если это не код, а текст ошибки — объясни, что она значит, почему появилась и что делать.\n"
+                    + "Больше ничего не добавляй.";
+
+    /** Напоминание для уточняющих вопросов: модели в диалоге быстро «разгоняются» и начинают писать лишнее. */
+    private static final String FOLLOW_UP_HINT =
+            "\n\n(Ответь коротко, простыми словами, только по вопросу, без лишних советов.)";
 
     private final Project project;
     private final JEditorPane output;
@@ -234,7 +238,7 @@ public final class ExplainPanel extends JPanel {
             entries.add(new Entry(Kind.USER, lastContext.header()));
         }
 
-        conversation.add(new ChatClient.Message("user", question.strip()));
+        conversation.add(new ChatClient.Message("user", question.strip() + FOLLOW_UP_HINT));
         entries.add(new Entry(Kind.USER, question.strip()));
         assistantEntry = null;
         reasoningEntry = null;

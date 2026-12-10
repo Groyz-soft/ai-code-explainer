@@ -19,11 +19,26 @@ public final class ExplainerSettings implements PersistentStateComponent<Explain
     public static final String DEFAULT_BASE_URL = "https://api.openai.com/v1";
     public static final String DEFAULT_MODEL = "gpt-4o-mini";
 
-    public static final String DEFAULT_SYSTEM_PROMPT =
+    /** Прежний промт (до 1.1.1): если он сохранён в настройках без правок, заменяем на новый. */
+    private static final String LEGACY_SYSTEM_PROMPT =
             "Ты — опытный программист и наставник. Объясняй код точно, по делу и понятным языком. "
                     + "Отвечай по-русски. Используй заголовки, списки и примеры, где это уместно. "
                     + "Если код содержит ошибку или потенциальную проблему — укажи на неё и предложи исправление. "
                     + "Не выдумывай функции и поведение, которых нет в коде.";
+
+    public static final String DEFAULT_SYSTEM_PROMPT =
+            "Ты объясняешь код и ошибки новичкам, которые только учатся программировать. "
+                    + "Пиши по-русски, простыми короткими предложениями. Сложный термин, без которого не обойтись, "
+                    + "сразу поясняй одной фразой. "
+                    + "Объясняй только то, что реально есть в присланном коде или тексте ошибки, ничего не выдумывай. "
+                    + "Если в коде есть ошибка (или прислан текст ошибки) — скажи, в какой строке проблема, "
+                    + "почему она возникла и как её исправить; покажи исправленную строку или фрагмент. "
+                    + "Если ошибок нет — про ошибки вообще не пиши. "
+                    + "Не пиши ничего лишнего: без приветствий, вступлений, выводов, похвалы и пересказа вопроса. "
+                    + "Не давай советов по стилю, оптимизации и улучшению кода, пока об этом не просили. "
+                    + "Отвечай коротко: обычно хватает нескольких предложений или короткого списка. "
+                    + "Длинный код объясняй по смысловым блокам, а не строка за строкой. "
+                    + "Не используй таблицы; можно короткие списки, **жирный** и `код`.";
 
     public static final class State {
         public String apiKey = "";
@@ -58,6 +73,10 @@ public final class ExplainerSettings implements PersistentStateComponent<Explain
         }
         if (this.state.maxCodeChars <= 0) {
             this.state.maxCodeChars = 30000;
+        }
+        if (this.state.systemPrompt == null || this.state.systemPrompt.isBlank()
+                || LEGACY_SYSTEM_PROMPT.equals(this.state.systemPrompt.trim())) {
+            this.state.systemPrompt = DEFAULT_SYSTEM_PROMPT;
         }
     }
 
